@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useCart } from '../App';
 import { PRODUCTS } from '../constants';
 import { Product } from '../types';
-import { Trash2, Search, Plus, Upload, CheckCircle, AlertTriangle } from 'lucide-react';
+import { Trash2, Search, Plus, Upload, CheckCircle, AlertTriangle, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 const OrderForm: React.FC = () => {
@@ -10,6 +10,8 @@ const OrderForm: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<Product[]>([]);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   
   // Form State
   const [formData, setFormData] = useState({
@@ -41,15 +43,51 @@ const OrderForm: React.FC = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // In a real app, send data to backend here
-    setIsSuccess(true);
-    setTimeout(() => {
-      clearCart();
-      setIsSuccess(false);
-      // Ideally redirect to a dedicated success page
-    }, 5000);
+    setIsSubmitting(true);
+    setSubmitError('');
+
+    // Format cart items for the email
+    const orderItems = cart.map(item => 
+      `${item.name} (Qty: ${item.quantity}) - ₹${item.price * item.quantity}`
+    ).join('\n');
+
+    const payload = {
+      ...formData,
+      order_summary: orderItems,
+      total_amount: `₹${finalTotal}`,
+      _subject: `New Order from ${formData.fullName}`,
+    };
+
+    try {
+      const response = await fetch("https://formspree.io/f/mjkqwodv", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (response.ok) {
+        setIsSuccess(true);
+        clearCart();
+        // Reset form data logic can go here if needed, but we unmount on success screen
+      } else {
+        const data = await response.json();
+        // Check for errors using a compatible method (avoiding Object.hasOwn for older environments)
+        if (data && Object.prototype.hasOwnProperty.call(data, 'errors')) {
+          setSubmitError(data["errors"].map((error: any) => error["message"]).join(", "));
+        } else {
+          setSubmitError("There was a problem submitting your order. Please try again.");
+        }
+      }
+    } catch (error) {
+      setSubmitError("Network error. Please check your connection.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (isSuccess) {
@@ -60,7 +98,7 @@ const OrderForm: React.FC = () => {
         </div>
         <h2 className="text-3xl font-bold text-slate-900 mb-2">Order Confirmed!</h2>
         <p className="text-slate-600 text-center max-w-md mb-8">
-          Thank you, {formData.fullName}. We have received your order. You will receive an SMS confirmation on {formData.mobile} shortly.
+          Thank you, {formData.fullName}. We have received your order. We will contact you at {formData.mobile} shortly.
         </p>
         <Link to="/" className="bg-emerald-600 text-white px-8 py-3 rounded-full font-bold hover:bg-emerald-700 transition">
           Continue Shopping
@@ -180,6 +218,10 @@ const OrderForm: React.FC = () => {
                   <input required type="tel" name="mobile" onChange={handleInputChange} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500" />
                 </div>
                 <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Email (Optional)</label>
+                  <input type="email" name="email" onChange={handleInputChange} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500" />
+                </div>
+                <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Pincode</label>
                   <input required name="pincode" onChange={handleInputChange} className="w-full px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-500" />
                 </div>
@@ -250,11 +292,23 @@ const OrderForm: React.FC = () => {
 
               <button 
                 type="submit" 
-                disabled={cart.length === 0}
-                className="w-full bg-emerald-600 text-white py-4 rounded-xl font-bold hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={cart.length === 0 || isSubmitting}
+                className="w-full bg-emerald-600 text-white py-4 rounded-xl font-bold hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
-                Place Order
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="animate-spin" size={20} /> Processing...
+                  </>
+                ) : (
+                  'Place Order'
+                )}
               </button>
+              
+              {submitError && (
+                <div className="mt-4 p-3 bg-red-50 text-red-600 text-sm rounded-lg text-center border border-red-100">
+                  {submitError}
+                </div>
+              )}
 
             </form>
           </div>

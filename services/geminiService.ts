@@ -12,9 +12,6 @@ export const getChatResponse = async (userMessage: string, history: {role: strin
   }
 
   try {
-    const model = ai.models;
-    
-    // Construct a prompt that includes context about the store
     const systemInstruction = `You are "HealthBot", a friendly and helpful AI assistant for "TrustWell OTC", an Indian online pharmacy.
     
     CRITICAL RULES:
@@ -27,13 +24,26 @@ export const getChatResponse = async (userMessage: string, history: {role: strin
     Store Categories: Pain Relief, Cough & Cold, Digestive Health, Skin Care, Vitamins, First Aid.
     `;
 
-    const response = await model.generateContent({
+    // Filter out any initial model messages from history if they appear at the start, 
+    // as Gemini expects the first turn to be 'user' when using system instructions in config.
+    let formattedHistory = history.map(h => ({
+      role: h.role === 'user' ? 'user' : 'model',
+      parts: h.parts
+    }));
+
+    if (formattedHistory.length > 0 && formattedHistory[0].role === 'model') {
+      formattedHistory = formattedHistory.slice(1);
+    }
+
+    const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: [
-        { role: 'user', parts: [{ text: `System Instruction: ${systemInstruction}` }] },
-        ...history.map(h => ({ role: h.role === 'user' ? 'user' : 'model', parts: h.parts })),
+        ...formattedHistory,
         { role: 'user', parts: [{ text: userMessage }] }
-      ]
+      ],
+      config: {
+        systemInstruction: systemInstruction,
+      }
     });
 
     return response.text || "I'm not sure how to answer that. Please contact our support team.";
