@@ -1,0 +1,7 @@
+{
+  "name": "Copy of TrustWell OTC Pharmacy",
+  "description": "India's trusted online store for Over-The-Counter medicines, wellness products, and healthcare essentials. Safe, fast, and reliable.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
